@@ -288,6 +288,30 @@ describe('create GyroECLP pool input validations', () => {
             },
         );
 
+        test('wraps a derivation failure for a one-unit price range', () => {
+            expect(() =>
+                builder.buildCall({
+                    ...createPoolInput,
+                    eclpParams: {
+                        alpha: _ONE - 1n,
+                        beta: _ONE,
+                        c: _ONE,
+                        s: 0n,
+                        lambda: _ONE,
+                    },
+                }),
+            ).toThrowError(
+                expect.objectContaining({
+                    name: 'Input Validation',
+                    action: 'Create Pool',
+                    message: 'Invalid derived ECLP parameters',
+                    suggestion: expect.stringContaining(
+                        'mulDenominator must be',
+                    ),
+                }),
+            );
+        });
+
         test('rejects a case-insensitive duplicate address', () => {
             const token = createPoolInput.tokens[0];
             expect(() =>
