@@ -1,16 +1,18 @@
+import { gyroECLPPoolFactoryAbiExtended } from '@/abi';
+import { AddressProvider } from '@/entities/inputValidator/utils/addressProvider';
+import { validateCreatePoolTokenConfig } from '@/entities/inputValidator/utils/validateCreatePoolTokenConfig';
 import { getRandomBytes32 } from '@/entities/utils/getRandomBytes32';
+import { Hex } from '@/types';
+import { inputValidationError } from '@/utils';
+import { GyroECLPMath } from '@frontier-fi/maths';
 import { encodeFunctionData, zeroAddress } from 'viem';
 import {
     CreatePoolBase,
     CreatePoolBuildCallOutput,
-    PoolRoleAccounts,
     CreatePoolGyroECLPInput,
+    PoolRoleAccounts,
     TokenConfig,
 } from '../../types';
-import { gyroECLPPoolFactoryAbiExtended } from '@/abi';
-import { Hex } from '@/types';
-import { AddressProvider } from '@/entities/inputValidator/utils/addressProvider';
-import { GyroECLPMath } from '@frontier-fi/maths';
 
 const D18 = 10n ** 18n; // 18 decimal precision is how params are stored
 const D38 = 10n ** 38n; // 38 decimal precision for derived param return values
@@ -49,7 +51,57 @@ export class CreatePoolGyroECLP implements CreatePoolBase {
     }
 
     private encodeCall(input: CreatePoolGyroECLPInput): Hex {
+        validateCreatePoolTokenConfig(input);
         const { tokens, eclpParams } = normalizeEclpParamsAndTokens(input);
+        const supplied = input.derivedEclpParams ?? undefined;
+        if (
+            supplied !== undefined &&
+            tokens[0].address !== input.tokens[0].address
+        ) {
+            throw inputValidationError(
+                'Create Pool',
+                'Tokens must be sorted by address when providing derivedEclpParams',
+            );
+        }
+
+        try {
+            GyroECLPMath.validateParams(eclpParams);
+        } catch (err) {
+            throw inputValidationError(
+                'Create Pool',
+                'Invalid base ECLP parameters',
+                (err as Error).message,
+            );
+        }
+
+        let derivedEclpParams: DerivedEclpParams;
+        try {
+            derivedEclpParams = computeDerivedEclpParams(eclpParams);
+        } catch (err) {
+            throw inputValidationError(
+                'Create Pool',
+                'Invalid derived ECLP parameters',
+                (err as Error).message,
+            );
+        }
+
+        if (
+            supplied !== undefined &&
+            (supplied.tauAlpha?.x !== derivedEclpParams.tauAlpha.x ||
+                supplied.tauAlpha?.y !== derivedEclpParams.tauAlpha.y ||
+                supplied.tauBeta?.x !== derivedEclpParams.tauBeta.x ||
+                supplied.tauBeta?.y !== derivedEclpParams.tauBeta.y ||
+                supplied.u !== derivedEclpParams.u ||
+                supplied.v !== derivedEclpParams.v ||
+                supplied.w !== derivedEclpParams.w ||
+                supplied.z !== derivedEclpParams.z ||
+                supplied.dSq !== derivedEclpParams.dSq)
+        ) {
+            throw inputValidationError(
+                'Create Pool',
+                'derivedEclpParams must exactly match the values derived from eclpParams',
+            );
+        }
 
         const formattedTokens = tokens.map(({ address, ...rest }) => ({
             token: address,
@@ -67,7 +119,7 @@ export class CreatePoolGyroECLP implements CreatePoolBase {
             input.symbol,
             formattedTokens,
             eclpParams,
-            input.derivedEclpParams ?? computeDerivedEclpParams(eclpParams),
+            derivedEclpParams,
             roleAccounts,
             input.swapFeePercentage,
             input.poolHooksContract,
@@ -95,19 +147,45 @@ export function normalizeEclpParamsAndTokens(input: {
     const { tokens, eclpParams } = input;
     const { alpha, beta, c, s, lambda } = eclpParams;
 
-    // if tokens already sorted, do nothing
-    if (tokens[0].address.toLowerCase() < tokens[1].address.toLowerCase())
-        return input;
+    if (tokens.length !== 2) {
+        throw inputValidationError(
+            'Create Pool',
+            tokens.length < 2
+                ? 'Minimum of 2 tokens required'
+                : 'GyroECLP pools support only two tokens on Frontier v3',
+        );
+    }
 
-    // otherwise, fix token order and invert the ECLP params
+    const firstAddress = tokens[0].address.toLowerCase();
+    const secondAddress = tokens[1].address.toLowerCase();
+    if (firstAddress === secondAddress) {
+        throw inputValidationError('Create Pool', 'Duplicate token addresses');
+    }
+    if (alpha <= 0n || alpha >= beta) {
+        throw inputValidationError(
+            'Create Pool',
+            'ECLP price bounds must satisfy 0 < alpha < beta',
+        );
+    }
+    if (firstAddress < secondAddress) return input;
+
+    const invertedAlpha = (D18 * D18) / beta;
+    const invertedBeta = (D18 * D18) / alpha;
+    if (invertedAlpha <= 0n || invertedAlpha >= invertedBeta) {
+        throw inputValidationError(
+            'Create Pool',
+            'Normalized ECLP price bounds must satisfy 0 < alpha < beta',
+        );
+    }
+
     return {
         tokens: [tokens[1], tokens[0]],
         eclpParams: {
-            alpha: (D18 * D18) / beta,
-            beta: (D18 * D18) / alpha,
+            alpha: invertedAlpha,
+            beta: invertedBeta,
             c: s,
             s: c,
-            lambda: lambda,
+            lambda,
         },
     };
 }

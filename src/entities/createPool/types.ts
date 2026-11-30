@@ -1,8 +1,8 @@
 import { PoolType, TokenType } from '@/types';
 import { Address, Hex } from 'viem';
 import {
-    EclpParams,
     DerivedEclpParams,
+    EclpParams,
 } from './createPoolV3/gyroECLP/createPoolGyroECLP';
 
 export interface CreatePoolBase {
@@ -70,5 +70,6 @@ export type CreatePoolV3StableInput = CreatePoolV3BaseInput & {
 export type CreatePoolGyroECLPInput = CreatePoolV3BaseInput & {
     poolType: PoolType.GyroE;
     eclpParams: EclpParams;
+    /** Optional check against the SDK-derived values. Requires ascending token addresses and an exact match. */
     derivedEclpParams?: DerivedEclpParams;
 };

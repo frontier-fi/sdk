@@ -1,18 +1,25 @@
 // pnpm test createPool/gyroECLP/gyroECLP.validation.test.ts
-import { zeroAddress, parseUnits } from 'viem';
+import { GyroECLPMath } from '@frontier-fi/maths';
 import {
     ChainId,
+    CreatePool,
+    CreatePoolGyroECLP,
+    CreatePoolGyroECLPInput,
+    DerivedEclpParams,
     PoolType,
     TokenType,
-    CreatePool,
-    CreatePoolGyroECLPInput,
+    computeDerivedEclpParams,
+    gyroECLPPoolFactoryAbiExtended,
     inputValidationError,
-    DerivedEclpParams,
 } from 'src';
-import { computeDerivedEclpParams } from 'src/entities/createPool/createPoolV3/gyroECLP/createPoolGyroECLP';
 import { TOKENS } from 'test/lib/utils/addresses';
-
-import { GyroECLPMath } from '@frontier-fi/maths';
+import {
+    decodeFunctionData,
+    getAddress,
+    parseUnits,
+    zeroAddress,
+    zeroHash,
+} from 'viem';
 
 const {
     _ONE,
@@ -180,6 +187,173 @@ describe('create GyroECLP pool input validations', () => {
                 'GyroECLP pools support only two tokens on Frontier v3',
             ),
         );
+    });
+
+    describe.each([
+        { name: 'CreatePool', builder: new CreatePool() },
+        { name: 'CreatePoolGyroECLP', builder: new CreatePoolGyroECLP() },
+    ])('$name', ({ builder }) => {
+        test('rejects a missing token before normalizing', () => {
+            expect(() =>
+                builder.buildCall({
+                    ...createPoolInput,
+                    tokens: [createPoolInput.tokens[0]],
+                }),
+            ).toThrow('Minimum of 2 tokens required');
+        });
+
+        test.each([
+            { alpha: -1n, beta: _ONE },
+            { alpha: 0n, beta: _ONE },
+            { alpha: _ONE, beta: 0n },
+            { alpha: _ONE, beta: -1n },
+            { alpha: _ONE, beta: _ONE },
+            { alpha: 2n * _ONE, beta: _ONE },
+        ])(
+            'rejects invalid input bounds $alpha and $beta',
+            ({ alpha, beta }) => {
+                for (const tokens of [
+                    createPoolInput.tokens,
+                    [...createPoolInput.tokens].reverse(),
+                ]) {
+                    expect(() =>
+                        builder.buildCall({
+                            ...createPoolInput,
+                            tokens,
+                            eclpParams: {
+                                ...createPoolInput.eclpParams,
+                                alpha,
+                                beta,
+                            },
+                        }),
+                    ).toThrow(
+                        'ECLP price bounds must satisfy 0 < alpha < beta',
+                    );
+                }
+            },
+        );
+
+        test.each([
+            { alpha: _ONE, beta: 10n ** 36n + 1n },
+            { alpha: 10n ** 36n - 1n, beta: 10n ** 36n },
+        ])(
+            'rejects bounds $alpha and $beta that collapse on inversion',
+            ({ alpha, beta }) => {
+                expect(() =>
+                    builder.buildCall({
+                        ...createPoolInput,
+                        tokens: [...createPoolInput.tokens].reverse(),
+                        eclpParams: {
+                            ...createPoolInput.eclpParams,
+                            alpha,
+                            beta,
+                        },
+                    }),
+                ).toThrow(
+                    'Normalized ECLP price bounds must satisfy 0 < alpha < beta',
+                );
+            },
+        );
+
+        test('rejects a case-insensitive duplicate address', () => {
+            const token = createPoolInput.tokens[0];
+            expect(() =>
+                builder.buildCall({
+                    ...createPoolInput,
+                    tokens: [
+                        token,
+                        { ...token, address: getAddress(token.address) },
+                    ],
+                }),
+            ).toThrow('Duplicate token addresses');
+        });
+
+        test('accepts exact derived params with sorted tokens', () => {
+            const input = { ...createPoolInput, salt: zeroHash };
+            expect(builder.buildCall({ ...input, derivedEclpParams })).toEqual(
+                builder.buildCall(input),
+            );
+        });
+
+        test('rejects supplied derived params with reversed tokens', () => {
+            expect(() =>
+                builder.buildCall({
+                    ...createPoolInput,
+                    tokens: [...createPoolInput.tokens].reverse(),
+                    derivedEclpParams,
+                }),
+            ).toThrow(
+                'Tokens must be sorted by address when providing derivedEclpParams',
+            );
+        });
+
+        test('rejects derived params that pass maths validation for a different curve', () => {
+            const eclpParams = {
+                ...createPoolInput.eclpParams,
+                alpha: parseUnits('0.995', 18),
+            };
+            expect(() =>
+                GyroECLPMath.validateDerivedParams(
+                    eclpParams,
+                    derivedEclpParams,
+                ),
+            ).not.toThrow();
+            expect(() =>
+                builder.buildCall({
+                    ...createPoolInput,
+                    eclpParams,
+                    derivedEclpParams,
+                }),
+            ).toThrow('derivedEclpParams must exactly match');
+        });
+
+        test('rejects a one-unit change in a derived value', () => {
+            expect(() =>
+                builder.buildCall({
+                    ...createPoolInput,
+                    derivedEclpParams: {
+                        ...derivedEclpParams,
+                        w: derivedEclpParams.w + 1n,
+                    },
+                }),
+            ).toThrow('derivedEclpParams must exactly match');
+        });
+
+        test('encodes sorted tokens and inverted params for reversed input without derived params', () => {
+            const input = {
+                ...createPoolInput,
+                tokens: [...createPoolInput.tokens].reverse(),
+                eclpParams: {
+                    alpha: _ONE,
+                    beta: 3n * _ONE,
+                    c: parseUnits('0.6', 18),
+                    s: parseUnits('0.8', 18),
+                    lambda: createPoolInput.eclpParams.lambda,
+                },
+            };
+            const { callData } = builder.buildCall(input);
+            const { functionName, args } = decodeFunctionData({
+                abi: gyroECLPPoolFactoryAbiExtended,
+                data: callData,
+            });
+            const invertedParams = {
+                alpha: _ONE / 3n,
+                beta: _ONE,
+                c: input.eclpParams.s,
+                s: input.eclpParams.c,
+                lambda: input.eclpParams.lambda,
+            };
+
+            expect(functionName).toBe('create');
+            expect(args?.slice(2, 5)).toEqual([
+                createPoolInput.tokens.map(({ address, ...config }) => ({
+                    token: getAddress(address),
+                    ...config,
+                })),
+                invertedParams,
+                computeDerivedEclpParams(invertedParams),
+            ]);
+        });
     });
 
     describe('Validate Base Params', () => {
