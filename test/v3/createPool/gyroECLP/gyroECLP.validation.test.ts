@@ -1,18 +1,25 @@
 // pnpm test createPool/gyroECLP/gyroECLP.validation.test.ts
-import { zeroAddress, parseUnits } from 'viem';
+import { GyroECLPMath } from '@frontier-fi/maths';
 import {
     ChainId,
+    CreatePool,
+    CreatePoolGyroECLP,
+    CreatePoolGyroECLPInput,
+    DerivedEclpParams,
     PoolType,
     TokenType,
-    CreatePool,
-    CreatePoolGyroECLPInput,
+    computeDerivedEclpParams,
+    gyroECLPPoolFactoryAbiExtended,
     inputValidationError,
-    DerivedEclpParams,
 } from 'src';
-import { computeDerivedEclpParams } from 'src/entities/createPool/createPoolV3/gyroECLP/createPoolGyroECLP';
 import { TOKENS } from 'test/lib/utils/addresses';
-
-import { GyroECLPMath } from '@frontier-fi/maths';
+import {
+    decodeFunctionData,
+    getAddress,
+    parseUnits,
+    zeroAddress,
+    zeroHash,
+} from 'viem';
 
 const {
     _ONE,
@@ -133,26 +140,6 @@ describe('create GyroECLP pool input validations', () => {
         );
     });
 
-    test('Allowing only TokenType.STANDARD to have address zero as rateProvider', async () => {
-        const tokens: CreatePoolGyroECLPInput['tokens'] = [
-            {
-                address: BAL.address,
-                rateProvider: zeroAddress,
-                tokenType: TokenType.STANDARD,
-                paysYieldFees: false,
-            },
-            {
-                address: DAI.address,
-                rateProvider: zeroAddress,
-                tokenType: TokenType.TOKEN_WITH_RATE,
-                paysYieldFees: false,
-            },
-        ];
-        expect(() => buildCallWithModifiedInput({ tokens })).toThrowError(
-            'Only TokenType.STANDARD is allowed to have zeroAddress rateProvider',
-        );
-    });
-
     test('Allows only two tokens', async () => {
         const tokens: CreatePoolGyroECLPInput['tokens'] = [
             {
@@ -180,6 +167,250 @@ describe('create GyroECLP pool input validations', () => {
                 'GyroECLP pools support only two tokens on Frontier v3',
             ),
         );
+    });
+
+    describe.each([
+        { name: 'CreatePool', builder: new CreatePool() },
+        { name: 'CreatePoolGyroECLP', builder: new CreatePoolGyroECLP() },
+    ])('$name', ({ builder }) => {
+        test('rejects a token with rate and a zero address rate provider', () => {
+            const [first, second] = createPoolInput.tokens;
+            expect(() =>
+                builder.buildCall({
+                    ...createPoolInput,
+                    tokens: [
+                        first,
+                        { ...second, tokenType: TokenType.TOKEN_WITH_RATE },
+                    ],
+                }),
+            ).toThrow(
+                'Only TokenType.STANDARD is allowed to have zeroAddress rateProvider',
+            );
+        });
+
+        test('rejects an invalid base rotation norm', () => {
+            for (const component of [1n, _ONE]) {
+                expect(() =>
+                    builder.buildCall({
+                        ...createPoolInput,
+                        eclpParams: {
+                            ...createPoolInput.eclpParams,
+                            c: component,
+                            s: component,
+                        },
+                    }),
+                ).toThrowError(
+                    inputValidationError(
+                        'Create Pool',
+                        'Invalid base ECLP parameters',
+                        'RotationVectorNotNormalized()',
+                    ),
+                );
+            }
+        });
+
+        test.each([-1n, 0n, _ONE / 2n, _MAX_STRETCH_FACTOR + 1n])(
+            'rejects lambda %s outside the supported range',
+            (lambda) => {
+                expect(() =>
+                    builder.buildCall({
+                        ...createPoolInput,
+                        eclpParams: { ...createPoolInput.eclpParams, lambda },
+                    }),
+                ).toThrowError(
+                    expect.objectContaining({
+                        message: 'Invalid base ECLP parameters',
+                        suggestion: `lambda must be >= ${_ONE} and <= ${_MAX_STRETCH_FACTOR}`,
+                    }),
+                );
+            },
+        );
+
+        test('rejects a missing token before normalizing', () => {
+            expect(() =>
+                builder.buildCall({
+                    ...createPoolInput,
+                    tokens: [createPoolInput.tokens[0]],
+                }),
+            ).toThrow('Minimum of 2 tokens required');
+        });
+
+        test.each([
+            { alpha: -1n, beta: _ONE },
+            { alpha: 0n, beta: _ONE },
+            { alpha: _ONE, beta: 0n },
+            { alpha: _ONE, beta: -1n },
+            { alpha: _ONE, beta: _ONE },
+            { alpha: 2n * _ONE, beta: _ONE },
+        ])(
+            'rejects invalid input bounds $alpha and $beta',
+            ({ alpha, beta }) => {
+                for (const tokens of [
+                    createPoolInput.tokens,
+                    [...createPoolInput.tokens].reverse(),
+                ]) {
+                    expect(() =>
+                        builder.buildCall({
+                            ...createPoolInput,
+                            tokens,
+                            eclpParams: {
+                                ...createPoolInput.eclpParams,
+                                alpha,
+                                beta,
+                            },
+                        }),
+                    ).toThrow(
+                        'ECLP price bounds must satisfy 0 < alpha < beta',
+                    );
+                }
+            },
+        );
+
+        test.each([
+            { alpha: _ONE, beta: 10n ** 36n + 1n },
+            { alpha: 10n ** 36n - 1n, beta: 10n ** 36n },
+        ])(
+            'rejects bounds $alpha and $beta that collapse on inversion',
+            ({ alpha, beta }) => {
+                expect(() =>
+                    builder.buildCall({
+                        ...createPoolInput,
+                        tokens: [...createPoolInput.tokens].reverse(),
+                        eclpParams: {
+                            ...createPoolInput.eclpParams,
+                            alpha,
+                            beta,
+                        },
+                    }),
+                ).toThrow(
+                    'Normalized ECLP price bounds must satisfy 0 < alpha < beta',
+                );
+            },
+        );
+
+        test('wraps a derivation failure for a one-unit price range', () => {
+            expect(() =>
+                builder.buildCall({
+                    ...createPoolInput,
+                    eclpParams: {
+                        alpha: _ONE - 1n,
+                        beta: _ONE,
+                        c: _ONE,
+                        s: 0n,
+                        lambda: _ONE,
+                    },
+                }),
+            ).toThrowError(
+                expect.objectContaining({
+                    name: 'Input Validation',
+                    action: 'Create Pool',
+                    message: 'Invalid derived ECLP parameters',
+                    suggestion: expect.stringContaining(
+                        'mulDenominator must be',
+                    ),
+                }),
+            );
+        });
+
+        test('rejects a case-insensitive duplicate address', () => {
+            const token = createPoolInput.tokens[0];
+            expect(() =>
+                builder.buildCall({
+                    ...createPoolInput,
+                    tokens: [
+                        token,
+                        { ...token, address: getAddress(token.address) },
+                    ],
+                }),
+            ).toThrow('Duplicate token addresses');
+        });
+
+        test('accepts exact derived params with sorted tokens', () => {
+            const input = { ...createPoolInput, salt: zeroHash };
+            expect(builder.buildCall({ ...input, derivedEclpParams })).toEqual(
+                builder.buildCall(input),
+            );
+        });
+
+        test('rejects supplied derived params with reversed tokens', () => {
+            expect(() =>
+                builder.buildCall({
+                    ...createPoolInput,
+                    tokens: [...createPoolInput.tokens].reverse(),
+                    derivedEclpParams,
+                }),
+            ).toThrow(
+                'Tokens must be sorted by address when providing derivedEclpParams',
+            );
+        });
+
+        test('rejects derived params that pass maths validation for a different curve', () => {
+            const eclpParams = {
+                ...createPoolInput.eclpParams,
+                alpha: parseUnits('0.995', 18),
+            };
+            expect(() =>
+                GyroECLPMath.validateDerivedParams(
+                    eclpParams,
+                    derivedEclpParams,
+                ),
+            ).not.toThrow();
+            expect(() =>
+                builder.buildCall({
+                    ...createPoolInput,
+                    eclpParams,
+                    derivedEclpParams,
+                }),
+            ).toThrow('derivedEclpParams must exactly match');
+        });
+
+        test('rejects a one-unit change in a derived value', () => {
+            expect(() =>
+                builder.buildCall({
+                    ...createPoolInput,
+                    derivedEclpParams: {
+                        ...derivedEclpParams,
+                        w: derivedEclpParams.w + 1n,
+                    },
+                }),
+            ).toThrow('derivedEclpParams must exactly match');
+        });
+
+        test('encodes sorted tokens and inverted params for reversed input without derived params', () => {
+            const input = {
+                ...createPoolInput,
+                tokens: [...createPoolInput.tokens].reverse(),
+                eclpParams: {
+                    alpha: _ONE,
+                    beta: 3n * _ONE,
+                    c: parseUnits('0.6', 18),
+                    s: parseUnits('0.8', 18),
+                    lambda: createPoolInput.eclpParams.lambda,
+                },
+            };
+            const { callData } = builder.buildCall(input);
+            const { functionName, args } = decodeFunctionData({
+                abi: gyroECLPPoolFactoryAbiExtended,
+                data: callData,
+            });
+            const invertedParams = {
+                alpha: _ONE / 3n,
+                beta: _ONE,
+                c: input.eclpParams.s,
+                s: input.eclpParams.c,
+                lambda: input.eclpParams.lambda,
+            };
+
+            expect(functionName).toBe('create');
+            expect(args?.slice(2, 5)).toEqual([
+                createPoolInput.tokens.map(({ address, ...config }) => ({
+                    token: getAddress(address),
+                    ...config,
+                })),
+                invertedParams,
+                computeDerivedEclpParams(invertedParams),
+            ]);
+        });
     });
 
     describe('Validate Base Params', () => {
@@ -230,71 +461,24 @@ describe('create GyroECLP pool input validations', () => {
                 ),
             );
         });
-
-        test('scnorm2 outside valid range', async () => {
-            expect(() =>
-                buildCallWithModifiedInput({
-                    eclpParams: { s: 1n, c: 1n },
-                }),
-            ).toThrowError(
-                inputValidationError(
-                    'Create Pool',
-                    'Invalid base ECLP parameters',
-                    'RotationVectorNotNormalized()',
-                ),
-            );
-
-            expect(() =>
-                buildCallWithModifiedInput({
-                    eclpParams: {
-                        s: parseUnits('1', 18),
-                        c: parseUnits('1', 18),
-                    },
-                }),
-            ).toThrowError(
-                inputValidationError(
-                    'Create Pool',
-                    'Invalid base ECLP parameters',
-                    'RotationVectorNotNormalized()',
-                ),
-            );
-        });
-
-        test('lambda outside valid range', async () => {
-            expect(() =>
-                buildCallWithModifiedInput({
-                    eclpParams: { lambda: -1n },
-                }),
-            ).toThrowError(
-                inputValidationError(
-                    'Create Pool',
-                    'Invalid base ECLP parameters',
-                    'lambda must be >= 0 and <= 100000000000000000000000000',
-                ),
-            );
-
-            expect(() =>
-                buildCallWithModifiedInput({
-                    eclpParams: { lambda: _MAX_STRETCH_FACTOR + 1n },
-                }),
-            ).toThrowError(
-                inputValidationError(
-                    'Create Pool',
-                    'Invalid base ECLP parameters',
-                    'lambda must be >= 0 and <= 100000000000000000000000000',
-                ),
-            );
-        });
     });
 
     // NB We have moved derived params calculation inside buildCall(), so this checks if GyroECLPMath.validateDerivedParams() actually validates anything right.
     describe('Validate Derived Params', () => {
+        const denominatorParams = {
+            u: 0n,
+            v: _ONE_XP,
+            w: 0n,
+            z: 0n,
+            dSq: _ONE_XP,
+        };
+
         test('DerivedTauAlphaYWrong()', async () => {
             expect(() =>
                 validateModifiedDerivedParams({
                     tauAlpha: { x: derivedEclpParams.tauAlpha.x, y: -1n },
                 }),
-            ).toThrowError('tuaAlpha.y must be > 0');
+            ).toThrowError('tauAlpha.y must be > 0');
         });
 
         test('DerivedTauBetaYWrong()', async () => {
@@ -334,6 +518,40 @@ describe('create GyroECLP pool input validations', () => {
                     },
                 }),
             ).toThrowError('RotationVectorNotNormalized()');
+        });
+
+        test('rejects a non-unit tauBeta with a valid tauAlpha', () => {
+            expect(() =>
+                validateModifiedDerivedParams({
+                    tauBeta: {
+                        ...derivedEclpParams.tauBeta,
+                        y:
+                            derivedEclpParams.tauBeta.y +
+                            10n * _DERIVED_TAU_NORM_ACCURACY_XP,
+                    },
+                }),
+            ).toThrow('DerivedTauBetaNotNormalized()');
+        });
+
+        test.each([0n, _ONE_XP])(
+            'rejects a nonpositive invariant denominator for v=%s',
+            (v) => {
+                expect(() =>
+                    validateModifiedDerivedParams({ ...denominatorParams, v }),
+                ).toThrow('Invariant denominator must be > 0');
+            },
+        );
+
+        test.each([
+            { name: 'rounds to zero', updates: { v: -(10n ** 58n) } },
+            { name: 'exceeds the maximum', updates: { z: 10n ** 35n } },
+        ])('rejects an invariant reciprocal that $name', ({ updates }) => {
+            expect(() =>
+                validateModifiedDerivedParams({
+                    ...denominatorParams,
+                    ...updates,
+                }),
+            ).toThrow('mulDenominator must be >= 1 and <=');
         });
 
         test('Derived parameters u, v, w, z limits', async () => {
