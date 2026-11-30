@@ -140,26 +140,6 @@ describe('create GyroECLP pool input validations', () => {
         );
     });
 
-    test('Allowing only TokenType.STANDARD to have address zero as rateProvider', async () => {
-        const tokens: CreatePoolGyroECLPInput['tokens'] = [
-            {
-                address: BAL.address,
-                rateProvider: zeroAddress,
-                tokenType: TokenType.STANDARD,
-                paysYieldFees: false,
-            },
-            {
-                address: DAI.address,
-                rateProvider: zeroAddress,
-                tokenType: TokenType.TOKEN_WITH_RATE,
-                paysYieldFees: false,
-            },
-        ];
-        expect(() => buildCallWithModifiedInput({ tokens })).toThrowError(
-            'Only TokenType.STANDARD is allowed to have zeroAddress rateProvider',
-        );
-    });
-
     test('Allows only two tokens', async () => {
         const tokens: CreatePoolGyroECLPInput['tokens'] = [
             {
@@ -193,6 +173,59 @@ describe('create GyroECLP pool input validations', () => {
         { name: 'CreatePool', builder: new CreatePool() },
         { name: 'CreatePoolGyroECLP', builder: new CreatePoolGyroECLP() },
     ])('$name', ({ builder }) => {
+        test('rejects a token with rate and a zero address rate provider', () => {
+            const [first, second] = createPoolInput.tokens;
+            expect(() =>
+                builder.buildCall({
+                    ...createPoolInput,
+                    tokens: [
+                        first,
+                        { ...second, tokenType: TokenType.TOKEN_WITH_RATE },
+                    ],
+                }),
+            ).toThrow(
+                'Only TokenType.STANDARD is allowed to have zeroAddress rateProvider',
+            );
+        });
+
+        test('rejects an invalid base rotation norm', () => {
+            for (const component of [1n, _ONE]) {
+                expect(() =>
+                    builder.buildCall({
+                        ...createPoolInput,
+                        eclpParams: {
+                            ...createPoolInput.eclpParams,
+                            c: component,
+                            s: component,
+                        },
+                    }),
+                ).toThrowError(
+                    inputValidationError(
+                        'Create Pool',
+                        'Invalid base ECLP parameters',
+                        'RotationVectorNotNormalized()',
+                    ),
+                );
+            }
+        });
+
+        test.each([-1n, 0n, _ONE / 2n, _MAX_STRETCH_FACTOR + 1n])(
+            'rejects lambda %s outside the supported range',
+            (lambda) => {
+                expect(() =>
+                    builder.buildCall({
+                        ...createPoolInput,
+                        eclpParams: { ...createPoolInput.eclpParams, lambda },
+                    }),
+                ).toThrowError(
+                    expect.objectContaining({
+                        message: 'Invalid base ECLP parameters',
+                        suggestion: `lambda must be >= ${_ONE} and <= ${_MAX_STRETCH_FACTOR}`,
+                    }),
+                );
+            },
+        );
+
         test('rejects a missing token before normalizing', () => {
             expect(() =>
                 builder.buildCall({
@@ -404,71 +437,24 @@ describe('create GyroECLP pool input validations', () => {
                 ),
             );
         });
-
-        test('scnorm2 outside valid range', async () => {
-            expect(() =>
-                buildCallWithModifiedInput({
-                    eclpParams: { s: 1n, c: 1n },
-                }),
-            ).toThrowError(
-                inputValidationError(
-                    'Create Pool',
-                    'Invalid base ECLP parameters',
-                    'RotationVectorNotNormalized()',
-                ),
-            );
-
-            expect(() =>
-                buildCallWithModifiedInput({
-                    eclpParams: {
-                        s: parseUnits('1', 18),
-                        c: parseUnits('1', 18),
-                    },
-                }),
-            ).toThrowError(
-                inputValidationError(
-                    'Create Pool',
-                    'Invalid base ECLP parameters',
-                    'RotationVectorNotNormalized()',
-                ),
-            );
-        });
-
-        test('lambda outside valid range', async () => {
-            expect(() =>
-                buildCallWithModifiedInput({
-                    eclpParams: { lambda: -1n },
-                }),
-            ).toThrowError(
-                inputValidationError(
-                    'Create Pool',
-                    'Invalid base ECLP parameters',
-                    'lambda must be >= 0 and <= 100000000000000000000000000',
-                ),
-            );
-
-            expect(() =>
-                buildCallWithModifiedInput({
-                    eclpParams: { lambda: _MAX_STRETCH_FACTOR + 1n },
-                }),
-            ).toThrowError(
-                inputValidationError(
-                    'Create Pool',
-                    'Invalid base ECLP parameters',
-                    'lambda must be >= 0 and <= 100000000000000000000000000',
-                ),
-            );
-        });
     });
 
     // NB We have moved derived params calculation inside buildCall(), so this checks if GyroECLPMath.validateDerivedParams() actually validates anything right.
     describe('Validate Derived Params', () => {
+        const denominatorParams = {
+            u: 0n,
+            v: _ONE_XP,
+            w: 0n,
+            z: 0n,
+            dSq: _ONE_XP,
+        };
+
         test('DerivedTauAlphaYWrong()', async () => {
             expect(() =>
                 validateModifiedDerivedParams({
                     tauAlpha: { x: derivedEclpParams.tauAlpha.x, y: -1n },
                 }),
-            ).toThrowError('tuaAlpha.y must be > 0');
+            ).toThrowError('tauAlpha.y must be > 0');
         });
 
         test('DerivedTauBetaYWrong()', async () => {
@@ -508,6 +494,40 @@ describe('create GyroECLP pool input validations', () => {
                     },
                 }),
             ).toThrowError('RotationVectorNotNormalized()');
+        });
+
+        test('rejects a non-unit tauBeta with a valid tauAlpha', () => {
+            expect(() =>
+                validateModifiedDerivedParams({
+                    tauBeta: {
+                        ...derivedEclpParams.tauBeta,
+                        y:
+                            derivedEclpParams.tauBeta.y +
+                            10n * _DERIVED_TAU_NORM_ACCURACY_XP,
+                    },
+                }),
+            ).toThrow('DerivedTauBetaNotNormalized()');
+        });
+
+        test.each([0n, _ONE_XP])(
+            'rejects a nonpositive invariant denominator for v=%s',
+            (v) => {
+                expect(() =>
+                    validateModifiedDerivedParams({ ...denominatorParams, v }),
+                ).toThrow('Invariant denominator must be > 0');
+            },
+        );
+
+        test.each([
+            { name: 'rounds to zero', updates: { v: -(10n ** 58n) } },
+            { name: 'exceeds the maximum', updates: { z: 10n ** 35n } },
+        ])('rejects an invariant reciprocal that $name', ({ updates }) => {
+            expect(() =>
+                validateModifiedDerivedParams({
+                    ...denominatorParams,
+                    ...updates,
+                }),
+            ).toThrow('mulDenominator must be >= 1 and <=');
         });
 
         test('Derived parameters u, v, w, z limits', async () => {
