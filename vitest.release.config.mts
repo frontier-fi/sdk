@@ -26,6 +26,7 @@ export default defineConfig({
             'test/swap.test.ts',
             'test/v3/swaps/swapV3.test.ts',
             'test/v3/swaps/frontierNative.test.ts',
+            'test/v3/addLiquidity/nativeProportionalValue.test.ts',
             'test/v3/createPool/weighted/weighted.validation.test.ts',
             'test/v3/createPool/stable/stable.validation.test.ts',
             'test/v3/createPool/gyroECLP/gyroECLP.helpers.test.ts',
