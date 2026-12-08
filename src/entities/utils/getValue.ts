@@ -7,10 +7,13 @@ export const getValue = (
 ): bigint => {
     let value = 0n;
     if (wethIsEth) {
-        value =
-            amountsIn.find((a) =>
-                NATIVE_ASSETS[a.token.chainId].isWrapped(a.token),
-            )?.amount ?? 0n;
+        for (const amountIn of amountsIn) {
+            if (
+                NATIVE_ASSETS[amountIn.token.chainId].isWrapped(amountIn.token)
+            ) {
+                value += amountIn.amount;
+            }
+        }
     }
     return value;
 };
