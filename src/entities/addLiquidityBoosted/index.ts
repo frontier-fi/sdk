@@ -7,12 +7,11 @@ import { TokenAmount } from '@/entities/tokenAmount';
 import { Permit2 } from '@/entities/permit2Helper';
 import { getAmountsCall } from '../addLiquidity/helpers';
 import { PoolStateWithUnderlyings } from '@/entities/types';
-import { protocolVersionError } from '@/utils';
+import { NATIVE_ASSETS, protocolVersionError } from '@/utils';
 import {
     getAmounts,
     getBptAmountFromReferenceAmountBoosted,
     getSortedTokens,
-    getValue,
 } from '@/entities/utils';
 import {
     AddLiquidityBuildCallOutput,
@@ -226,7 +225,22 @@ export class AddLiquidityBoostedV3 {
             }
         }
 
-        const value = getValue(input.amountsIn, wethIsEth);
+        const maxAmountsIn = input.amountsIn.map((a, i) =>
+            TokenAmount.fromRawAmount(a.token, amounts.maxAmountsIn[i]),
+        );
+        // Not getValue: in a boosted pool, WETH can be both a pool token and the
+        // underlying of an ERC4626 pool token. The router settles each of these
+        // legs in ETH, so value must cover all of them.
+        const value = wethIsEth
+            ? (input.addLiquidityKind === AddLiquidityKind.Proportional
+                  ? maxAmountsIn
+                  : input.amountsIn
+              )
+                  .filter((a) =>
+                      NATIVE_ASSETS[a.token.chainId].isWrapped(a.token),
+                  )
+                  .reduce((sum, a) => sum + a.amount, 0n)
+            : 0n;
 
         return {
             callData,
@@ -236,9 +250,7 @@ export class AddLiquidityBoostedV3 {
                 input.bptOut.token,
                 amounts.minimumBpt,
             ),
-            maxAmountsIn: input.amountsIn.map((a, i) =>
-                TokenAmount.fromRawAmount(a.token, amounts.maxAmountsIn[i]),
-            ),
+            maxAmountsIn,
         };
     }
 

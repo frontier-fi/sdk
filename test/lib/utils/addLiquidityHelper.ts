@@ -203,7 +203,6 @@ export function assertAddLiquidityUnbalanced(
     assertTokenDeltas(
         addLiquidityInput,
         addLiquidityQueryOutput,
-        addLiquidityBuildCallOutput,
         txOutput,
         wethIsEth,
     );
@@ -278,7 +277,6 @@ export function assertAddLiquiditySingleToken(
     assertTokenDeltas(
         addLiquidityInput,
         addLiquidityQueryOutput,
-        addLiquidityBuildCallOutput,
         txOutput,
         wethIsEth,
     );
@@ -364,7 +362,6 @@ export function assertAddLiquidityProportional(
     assertTokenDeltas(
         addLiquidityInput,
         addLiquidityQueryOutput,
-        addLiquidityBuildCallOutput,
         txOutput,
         wethIsEth,
     );
@@ -373,7 +370,6 @@ export function assertAddLiquidityProportional(
 function assertTokenDeltas(
     addLiquidityInput: AddLiquidityInput,
     addLiquidityQueryOutput: AddLiquidityQueryOutput,
-    addLiquidityBuildCallOutput: AddLiquidityBuildCallOutput,
     txOutput: TxOutput,
     wethIsEth?: boolean,
 ) {
@@ -394,7 +390,7 @@ function assertTokenDeltas(
         );
         expectedDeltas[nativeAssetIndex] = 0n;
         expectedDeltas[expectedDeltas.length - 1] =
-            addLiquidityBuildCallOutput.value;
+            addLiquidityQueryOutput.amountsIn[nativeAssetIndex].amount;
     }
 
     expect(txOutput.balanceDeltas).to.deep.eq(expectedDeltas);
@@ -426,8 +422,11 @@ function assertAddLiquidityBuildCallOutput(
 
     let value = 0n;
     if (wethIsEth) {
+        const nativeAmountsIn = isExactIn
+            ? addLiquidityQueryOutput.amountsIn
+            : maxAmountsIn;
         value =
-            addLiquidityQueryOutput.amountsIn.find((a) =>
+            nativeAmountsIn.find((a) =>
                 a.token.isSameAddress(
                     NATIVE_ASSETS[addLiquidityInput.chainId].wrapped,
                 ),

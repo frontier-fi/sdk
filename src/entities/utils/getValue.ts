@@ -1,6 +1,11 @@
 import { NATIVE_ASSETS } from '@/utils';
 import { TokenAmount } from '../tokenAmount';
 
+/**
+ * Native value for a call that wraps ETH. Assumes at most one wrapped-native
+ * entry in amountsIn; boosted adds, where WETH can settle in several legs,
+ * compute their own value.
+ */
 export const getValue = (
     amountsIn: TokenAmount[],
     wethIsEth: boolean,

@@ -1,0 +1,272 @@
+// Generated from ./MockERC4626.sol (solc 0.8.24, optimizer 200 runs). Regenerate with:
+//   forge build --contracts test/lib/contracts --use 0.8.24 --optimize --optimizer-runs 200
+// and copy `abi` and `bytecode.object` from the artifact.
+export const mockERC4626Abi = [
+    {
+        type: 'constructor',
+        inputs: [{ name: 'asset_', type: 'address', internalType: 'address' }],
+        stateMutability: 'nonpayable',
+    },
+    {
+        type: 'function',
+        name: 'allowance',
+        inputs: [
+            { name: '', type: 'address', internalType: 'address' },
+            { name: '', type: 'address', internalType: 'address' },
+        ],
+        outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'approve',
+        inputs: [
+            { name: 's', type: 'address', internalType: 'address' },
+            { name: 'a', type: 'uint256', internalType: 'uint256' },
+        ],
+        outputs: [{ name: '', type: 'bool', internalType: 'bool' }],
+        stateMutability: 'nonpayable',
+    },
+    {
+        type: 'function',
+        name: 'asset',
+        inputs: [],
+        outputs: [{ name: '', type: 'address', internalType: 'address' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'balanceOf',
+        inputs: [{ name: '', type: 'address', internalType: 'address' }],
+        outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'convertToAssets',
+        inputs: [{ name: 's', type: 'uint256', internalType: 'uint256' }],
+        outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'convertToShares',
+        inputs: [{ name: 'a', type: 'uint256', internalType: 'uint256' }],
+        outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'decimals',
+        inputs: [],
+        outputs: [{ name: '', type: 'uint8', internalType: 'uint8' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'deposit',
+        inputs: [
+            { name: 'a', type: 'uint256', internalType: 'uint256' },
+            { name: 'r', type: 'address', internalType: 'address' },
+        ],
+        outputs: [{ name: 's', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'nonpayable',
+    },
+    {
+        type: 'function',
+        name: 'getRate',
+        inputs: [],
+        outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'maxDeposit',
+        inputs: [{ name: '', type: 'address', internalType: 'address' }],
+        outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'pure',
+    },
+    {
+        type: 'function',
+        name: 'maxMint',
+        inputs: [{ name: '', type: 'address', internalType: 'address' }],
+        outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'pure',
+    },
+    {
+        type: 'function',
+        name: 'maxRedeem',
+        inputs: [{ name: 'o', type: 'address', internalType: 'address' }],
+        outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'maxWithdraw',
+        inputs: [{ name: 'o', type: 'address', internalType: 'address' }],
+        outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'mint',
+        inputs: [
+            { name: 's', type: 'uint256', internalType: 'uint256' },
+            { name: 'r', type: 'address', internalType: 'address' },
+        ],
+        outputs: [{ name: 'a', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'nonpayable',
+    },
+    {
+        type: 'function',
+        name: 'name',
+        inputs: [],
+        outputs: [{ name: '', type: 'string', internalType: 'string' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'previewDeposit',
+        inputs: [{ name: 'a', type: 'uint256', internalType: 'uint256' }],
+        outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'previewMint',
+        inputs: [{ name: 's', type: 'uint256', internalType: 'uint256' }],
+        outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'previewRedeem',
+        inputs: [{ name: 's', type: 'uint256', internalType: 'uint256' }],
+        outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'previewWithdraw',
+        inputs: [{ name: 'a', type: 'uint256', internalType: 'uint256' }],
+        outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'redeem',
+        inputs: [
+            { name: 's', type: 'uint256', internalType: 'uint256' },
+            { name: 'r', type: 'address', internalType: 'address' },
+            { name: 'o', type: 'address', internalType: 'address' },
+        ],
+        outputs: [{ name: 'a', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'nonpayable',
+    },
+    {
+        type: 'function',
+        name: 'symbol',
+        inputs: [],
+        outputs: [{ name: '', type: 'string', internalType: 'string' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'totalAssets',
+        inputs: [],
+        outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'totalSupply',
+        inputs: [],
+        outputs: [{ name: '', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'view',
+    },
+    {
+        type: 'function',
+        name: 'transfer',
+        inputs: [
+            { name: 'to', type: 'address', internalType: 'address' },
+            { name: 'a', type: 'uint256', internalType: 'uint256' },
+        ],
+        outputs: [{ name: '', type: 'bool', internalType: 'bool' }],
+        stateMutability: 'nonpayable',
+    },
+    {
+        type: 'function',
+        name: 'transferFrom',
+        inputs: [
+            { name: 'f', type: 'address', internalType: 'address' },
+            { name: 'to', type: 'address', internalType: 'address' },
+            { name: 'a', type: 'uint256', internalType: 'uint256' },
+        ],
+        outputs: [{ name: '', type: 'bool', internalType: 'bool' }],
+        stateMutability: 'nonpayable',
+    },
+    {
+        type: 'function',
+        name: 'withdraw',
+        inputs: [
+            { name: 'a', type: 'uint256', internalType: 'uint256' },
+            { name: 'r', type: 'address', internalType: 'address' },
+            { name: 'o', type: 'address', internalType: 'address' },
+        ],
+        outputs: [{ name: 's', type: 'uint256', internalType: 'uint256' }],
+        stateMutability: 'nonpayable',
+    },
+    {
+        type: 'event',
+        name: 'Approval',
+        inputs: [
+            {
+                name: 'owner',
+                type: 'address',
+                indexed: true,
+                internalType: 'address',
+            },
+            {
+                name: 'spender',
+                type: 'address',
+                indexed: true,
+                internalType: 'address',
+            },
+            {
+                name: 'value',
+                type: 'uint256',
+                indexed: false,
+                internalType: 'uint256',
+            },
+        ],
+        anonymous: false,
+    },
+    {
+        type: 'event',
+        name: 'Transfer',
+        inputs: [
+            {
+                name: 'from',
+                type: 'address',
+                indexed: true,
+                internalType: 'address',
+            },
+            {
+                name: 'to',
+                type: 'address',
+                indexed: true,
+                internalType: 'address',
+            },
+            {
+                name: 'value',
+                type: 'uint256',
+                indexed: false,
+                internalType: 'uint256',
+            },
+        ],
+        anonymous: false,
+    },
+] as const;
+
+export const mockERC4626Bytecode =
+    '0x60a060405234801561000f575f80fd5b50604051610e88380380610e8883398101604081905261002e9161003f565b6001600160a01b031660805261006c565b5f6020828403121561004f575f80fd5b81516001600160a01b0381168114610065575f80fd5b9392505050565b608051610de16100a75f395f8181610261015281816103fe015281816105ad015281816106590152818161079e01526108b80152610de15ff3fe608060405234801561000f575f80fd5b5060043610610187575f3560e01c806370a08231116100d9578063ba08765211610093578063ce96cb771161006e578063ce96cb7714610382578063d905777e14610395578063dd62ed3e146103bd578063ef8b30f71461036f575f80fd5b8063ba0876521461035c578063c63d75b61461029b578063c6e6f5921461036f575f80fd5b806370a08231146102ca57806394bf804d146102e957806395d89b41146102fc578063a9059cbb14610323578063b3d7f6b914610336578063b460af9414610349575f80fd5b806323b872dd11610144578063402d267d1161011f578063402d267d1461029b5780634cdad506146101de578063679aefce146102af5780636e553f65146102b7575f80fd5b806323b872dd1461022f578063313ce5671461024257806338d52e0f1461025c575f80fd5b806301e1d1141461018b57806306fdde03146101a657806307a2d13a146101de578063095ea7b3146101f15780630a28a4771461021457806318160ddd14610227575b5f80fd5b6101936103e7565b6040519081526020015b60405180910390f35b6101d16040518060400160405280600c81526020016b26b7b1b59022a9219a1b191b60a11b81525081565b60405161019d9190610b7b565b6101936101ec366004610bc7565b610474565b6102046101ff366004610bf9565b610485565b604051901515815260200161019d565b610193610222366004610bc7565b6104f0565b6101935f5481565b61020461023d366004610c21565b6104fc565b61024a601281565b60405160ff909116815260200161019d565b6102837f000000000000000000000000000000000000000000000000000000000000000081565b6040516001600160a01b03909116815260200161019d565b6101936102a9366004610c5a565b505f1990565b61019361056b565b6101936102c5366004610c7a565b61057e565b6101936102d8366004610c5a565b60016020525f908152604090205481565b6101936102f7366004610c7a565b61062a565b6101d16040518060400160405280600881526020016736a2a9219a1b191b60c11b81525081565b610204610331366004610bf9565b6106d6565b610193610344366004610bc7565b6106eb565b610193610357366004610ca4565b6106f7565b61019361036a366004610ca4565b610811565b61019361037d366004610bc7565b6108e7565b610193610390366004610c5a565b6108f2565b6101936103a3366004610c5a565b6001600160a01b03165f9081526001602052604090205490565b6101936103cb366004610cdd565b600260209081525f928352604080842090915290825290205481565b6040516370a0823160e01b81523060048201525f907f00000000000000000000000000000000000000000000000000000000000000006001600160a01b0316906370a0823190602401602060405180830381865afa15801561044b573d5f803e3d5ffd5b505050506040513d601f19601f8201168201806040525081019061046f9190610d05565b905090565b5f61047f825f610910565b92915050565b335f8181526002602090815260408083206001600160a01b038716808552925280832085905551919290917f8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925906104df9086815260200190565b60405180910390a350600192915050565b5f61047f826001610983565b6001600160a01b0383165f9081526002602090815260408083203384529091528120545f198114610555576105318382610d30565b6001600160a01b0386165f9081526002602090815260408083203384529091529020555b6105608585856109c9565b506001949350505050565b5f61046f670de0b6b3a76400005f610910565b5f610588836108e7565b6040516323b872dd60e01b8152336004820152306024820152604481018590529091507f00000000000000000000000000000000000000000000000000000000000000006001600160a01b0316906323b872dd906064016020604051808303815f875af11580156105fb573d5f803e3d5ffd5b505050506040513d601f19601f8201168201806040525081019061061f9190610d43565b5061047f8282610a75565b5f610634836106eb565b6040516323b872dd60e01b8152336004820152306024820152604481018290529091507f00000000000000000000000000000000000000000000000000000000000000006001600160a01b0316906323b872dd906064016020604051808303815f875af11580156106a7573d5f803e3d5ffd5b505050506040513d601f19601f820116820180604052508101906106cb9190610d43565b5061047f8284610a75565b5f6106e23384846109c9565b50600192915050565b5f61047f826001610910565b5f610701846104f0565b9050336001600160a01b0383161461076e576001600160a01b0382165f9081526002602090815260408083203384529091529020545f19811461076c576107488282610d30565b6001600160a01b0384165f9081526002602090815260408083203384529091529020555b505b6107788282610afb565b60405163a9059cbb60e01b81526001600160a01b038481166004830152602482018690527f0000000000000000000000000000000000000000000000000000000000000000169063a9059cbb906044015b6020604051808303815f875af11580156107e5573d5f803e3d5ffd5b505050506040513d601f19601f820116820180604052508101906108099190610d43565b509392505050565b5f61081b84610474565b9050336001600160a01b03831614610888576001600160a01b0382165f9081526002602090815260408083203384529091529020545f198114610886576108628582610d30565b6001600160a01b0384165f9081526002602090815260408083203384529091529020555b505b6108928285610afb565b60405163a9059cbb60e01b81526001600160a01b038481166004830152602482018390527f0000000000000000000000000000000000000000000000000000000000000000169063a9059cbb906044016107c9565b5f61047f825f610983565b6001600160a01b0381165f9081526001602052604081205461047f90825b5f80548161091c6103e7565b9050815f0361092f57849250505061047f565b8361094e578161093f8287610d62565b6109499190610d79565b61097a565b8160018161095c8489610d62565b6109669190610d98565b6109709190610d30565b61097a9190610d79565b95945050505050565b5f80548161098f6103e7565b905081158061099c575080155b156109ab57849250505061047f565b836109bb578061093f8387610d62565b8060018161095c8589610d62565b6001600160a01b0383165f90815260016020526040812080548392906109f0908490610d30565b90915550506001600160a01b0382165f9081526001602052604081208054839290610a1c908490610d98565b92505081905550816001600160a01b0316836001600160a01b03167fddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef83604051610a6891815260200190565b60405180910390a3505050565b805f80828254610a859190610d98565b90915550506001600160a01b0382165f9081526001602052604081208054839290610ab1908490610d98565b90915550506040518181526001600160a01b038316905f907fddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef906020015b60405180910390a35050565b6001600160a01b0382165f9081526001602052604081208054839290610b22908490610d30565b92505081905550805f80828254610b399190610d30565b90915550506040518181525f906001600160a01b038416907fddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef90602001610aef565b5f602080835283518060208501525f5b81811015610ba757858101830151858201604001528201610b8b565b505f604082860101526040601f19601f8301168501019250505092915050565b5f60208284031215610bd7575f80fd5b5035919050565b80356001600160a01b0381168114610bf4575f80fd5b919050565b5f8060408385031215610c0a575f80fd5b610c1383610bde565b946020939093013593505050565b5f805f60608486031215610c33575f80fd5b610c3c84610bde565b9250610c4a60208501610bde565b9150604084013590509250925092565b5f60208284031215610c6a575f80fd5b610c7382610bde565b9392505050565b5f8060408385031215610c8b575f80fd5b82359150610c9b60208401610bde565b90509250929050565b5f805f60608486031215610cb6575f80fd5b83359250610cc660208501610bde565b9150610cd460408501610bde565b90509250925092565b5f8060408385031215610cee575f80fd5b610cf783610bde565b9150610c9b60208401610bde565b5f60208284031215610d15575f80fd5b5051919050565b634e487b7160e01b5f52601160045260245ffd5b8181038181111561047f5761047f610d1c565b5f60208284031215610d53575f80fd5b81518015158114610c73575f80fd5b808202811582820484141761047f5761047f610d1c565b5f82610d9357634e487b7160e01b5f52601260045260245ffd5b500490565b8082018082111561047f5761047f610d1c56fea2646970667358221220caef09797eb198e3b97a66236791320d48d2321796abe2cc5fc946d470df3d1664736f6c63430008180033' as const;
