@@ -183,7 +183,7 @@ export class AddLiquidityV3 implements AddLiquidityBase {
                         args: [
                             input.poolId,
                             input.amountsIn[input.tokenInIndex].token.address,
-                            input.amountsIn[input.tokenInIndex].amount,
+                            amounts.maxAmountsIn[input.tokenInIndex],
                             input.bptOut.amount,
                             !!input.wethIsEth,
                             input.userData,
@@ -201,9 +201,9 @@ export class AddLiquidityV3 implements AddLiquidityBase {
             callData,
             to: AddressProvider.Router(input.chainId),
             value: getValue(
-                input.addLiquidityKind === AddLiquidityKind.Proportional
-                    ? maxAmountsIn
-                    : input.amountsIn,
+                input.addLiquidityKind === AddLiquidityKind.Unbalanced
+                    ? input.amountsIn
+                    : maxAmountsIn,
                 !!input.wethIsEth,
             ),
             minBptOut: TokenAmount.fromRawAmount(

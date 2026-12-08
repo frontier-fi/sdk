@@ -422,10 +422,9 @@ function assertAddLiquidityBuildCallOutput(
 
     let value = 0n;
     if (wethIsEth) {
-        const nativeAmountsIn =
-            addLiquidityInput.kind === AddLiquidityKind.Proportional
-                ? maxAmountsIn
-                : addLiquidityQueryOutput.amountsIn;
+        const nativeAmountsIn = isExactIn
+            ? addLiquidityQueryOutput.amountsIn
+            : maxAmountsIn;
         value =
             nativeAmountsIn.find((a) =>
                 a.token.isSameAddress(
