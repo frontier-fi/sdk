@@ -34,7 +34,11 @@ transaction execution against a fork of Frontier's deployed contracts.
 `pnpm test:no-integration` excludes fork integration tests and live API contract
 tests (`*.integration.test.ts` and `*.contract.test.ts`). It still validates
 configured deployments via RPC and chain setup against the Frontier API.
+`pnpm test:integration` runs only the Anvil fork integration tests (`*.integration.test.ts`).
 `pnpm test:all` includes Anvil fork integration tests and live API contract tests.
+
+In CI, pull requests run `test:no-integration` and `test:integration`; every merge to
+`main` runs `test:all`.
 
 `pnpm test`
 
