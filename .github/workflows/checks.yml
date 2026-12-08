@@ -10,7 +10,7 @@ jobs:
       matrix:
         node-version: [22]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Setup
         uses: ./.github/actions/setup
       - name: Lint code
@@ -26,11 +26,37 @@ jobs:
       matrix:
         node-version: [22]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Setup
         uses: ./.github/actions/setup
       - name: Test
         run: pnpm test:no-integration
+        env:
+          DRPC_API_KEY: ${{ secrets.DRPC_API_KEY }}
+  integration:
+    name: Integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        node-version: [22]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup
+        uses: ./.github/actions/setup
+      # Caches Anvil's fork RPC storage (~/.foundry/cache/rpc) between runs, as in test-all.yml
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.10.1
+          cache: true
+          cache-key: ${{ github.job }}-${{ hashFiles('test/anvil/anvil-global-setup.ts') }}-${{ github.sha }}
+          cache-restore-keys: |
+            ${{ github.job }}-${{ hashFiles('test/anvil/anvil-global-setup.ts') }}-
+            ${{ github.job }}-
+      # Anvil fork tests only; live API contract tests stay in Test All
+      - name: Integration tests
+        run: pnpm test:integration
         env:
           DRPC_API_KEY: ${{ secrets.DRPC_API_KEY }}
   build:
@@ -40,7 +66,7 @@ jobs:
       matrix:
         node-version: [22]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Setup
         uses: ./.github/actions/setup
       - name: Generate types from live API
