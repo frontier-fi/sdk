@@ -70,6 +70,7 @@ describe('boosted add liquidity with WETH as ERC4626 underlying', () => {
     let testAddress: Address;
     let wrappedWeth: Address;
     let poolState: PoolStateWithUnderlyings;
+    let mixedPoolState: PoolStateWithUnderlyings;
     let snapshot: Hex;
     const addLiquidityBoosted = new AddLiquidityBoostedV3();
 
@@ -145,82 +146,32 @@ describe('boosted add liquidity with WETH as ERC4626 underlying', () => {
             [wrappedWeth, parseEther('10'), parseEther('10'), 0n],
         );
 
-        const poolAddress = await doCreatePool({
-            client,
-            testAddress,
-            createPoolInput: {
-                poolType: PoolType.Weighted,
-                symbol: '50mERC4626-50USDC',
-                tokens: [wrappedWeth, USDC.address].map((address) => ({
-                    address,
-                    weight: parseEther('0.5'),
-                    rateProvider: zeroAddress,
-                    tokenType: TokenType.STANDARD,
-                    paysYieldFees: false,
-                })),
-                swapFeePercentage: parseEther('0.01'),
-                poolHooksContract: zeroAddress,
-                pauseManager: testAddress,
-                swapFeeManager: testAddress,
-                poolCreator: testAddress,
-                disableUnbalancedLiquidity: false,
-                chainId,
-                protocolVersion: 3,
-                enableDonation: false,
-            },
-        });
-
-        const initPoolState = await new InitPoolDataProvider(
-            chainId,
-            rpcUrl,
-        ).getInitPoolData(poolAddress, PoolType.Weighted, 3);
-        const initPoolInput = {
-            amountsIn: initPoolState.tokens.map((t) => ({
-                address: t.address,
-                decimals: t.decimals,
-                rawAmount: isWrappedWeth(t.address)
+        // 50/50 ERC4626(WETH) / USDC_AAVE
+        poolState = await createAndInitPool(
+            '50mERC4626-50USDC',
+            [wrappedWeth, USDC.address],
+            (address) =>
+                isWrappedWeth(address)
                     ? parseEther('20')
                     : parseUnits('60000', USDC.decimals),
-            })),
-            minBptAmountOut: 0n,
-            chainId,
-        };
-        const permit2 = await Permit2Helper.signInitPoolApproval({
-            ...initPoolInput,
-            client,
-            owner: testAddress,
-        });
-        const initPool = new InitPool().buildCallWithPermit2(
-            initPoolInput,
-            initPoolState,
-            permit2,
         );
-        const initHash = await client.sendTransaction({
-            account: testAddress,
-            chain: CHAINS[chainId],
-            to: initPool.to,
-            data: initPool.callData,
-            value: initPool.value,
-        });
-        await client.waitForTransactionReceipt({ hash: initHash });
 
-        poolState = {
-            id: poolAddress,
-            address: poolAddress,
-            type: PoolType.Weighted,
-            protocolVersion: 3,
-            tokens: initPoolState.tokens.map((t) => ({
-                index: t.index,
-                address: t.address,
-                decimals: t.decimals,
-                underlyingToken: isWrappedWeth(t.address)
-                    ? {
-                          address: WETH.address,
-                          decimals: WETH.decimals,
-                          index: t.index,
-                      }
-                    : null,
-            })),
+        // 50/50 plain WETH / ERC4626(WETH): WETH enters twice, once as a pool
+        // token and once as the ERC4626's underlying
+        const mixed = await createAndInitPool(
+            '50WETH-50mERC4626',
+            [WETH.address, wrappedWeth],
+            () => parseEther('5'),
+        );
+        // Keep the registered indices, but list the ERC4626 entry last so that
+        // its underlying wins the WETH address lookup in the SDK token map
+        mixedPoolState = {
+            ...mixed,
+            tokens: [...mixed.tokens].sort(
+                (a, b) =>
+                    Number(a.underlyingToken !== null) -
+                    Number(b.underlyingToken !== null),
+            ),
         };
 
         snapshot = await client.snapshot();
@@ -250,6 +201,89 @@ describe('boosted add liquidity with WETH as ERC4626 underlying', () => {
 
     function isWrappedWeth(address: Address) {
         return address.toLowerCase() === wrappedWeth.toLowerCase();
+    }
+
+    /** Create and initialize a 50/50 weighted pool; returns its boosted pool state. */
+    async function createAndInitPool(
+        symbol: string,
+        tokens: Address[],
+        initAmount: (address: Address) => bigint,
+    ): Promise<PoolStateWithUnderlyings> {
+        const poolAddress = await doCreatePool({
+            client,
+            testAddress,
+            createPoolInput: {
+                poolType: PoolType.Weighted,
+                symbol,
+                tokens: tokens.map((address) => ({
+                    address,
+                    weight: parseEther('0.5'),
+                    rateProvider: zeroAddress,
+                    tokenType: TokenType.STANDARD,
+                    paysYieldFees: false,
+                })),
+                swapFeePercentage: parseEther('0.01'),
+                poolHooksContract: zeroAddress,
+                pauseManager: testAddress,
+                swapFeeManager: testAddress,
+                poolCreator: testAddress,
+                disableUnbalancedLiquidity: false,
+                chainId,
+                protocolVersion: 3,
+                enableDonation: false,
+            },
+        });
+
+        const initPoolState = await new InitPoolDataProvider(
+            chainId,
+            rpcUrl,
+        ).getInitPoolData(poolAddress, PoolType.Weighted, 3);
+        const initPoolInput = {
+            amountsIn: initPoolState.tokens.map((t) => ({
+                address: t.address,
+                decimals: t.decimals,
+                rawAmount: initAmount(t.address),
+            })),
+            minBptAmountOut: 0n,
+            chainId,
+        };
+        const permit2 = await Permit2Helper.signInitPoolApproval({
+            ...initPoolInput,
+            client,
+            owner: testAddress,
+        });
+        const initPool = new InitPool().buildCallWithPermit2(
+            initPoolInput,
+            initPoolState,
+            permit2,
+        );
+        const initHash = await client.sendTransaction({
+            account: testAddress,
+            chain: CHAINS[chainId],
+            to: initPool.to,
+            data: initPool.callData,
+            value: initPool.value,
+        });
+        await client.waitForTransactionReceipt({ hash: initHash });
+
+        return {
+            id: poolAddress,
+            address: poolAddress,
+            type: PoolType.Weighted,
+            protocolVersion: 3,
+            tokens: initPoolState.tokens.map((t) => ({
+                index: t.index,
+                address: t.address,
+                decimals: t.decimals,
+                underlyingToken: isWrappedWeth(t.address)
+                    ? {
+                          address: WETH.address,
+                          decimals: WETH.decimals,
+                          index: t.index,
+                      }
+                    : null,
+            })),
+        };
     }
 
     /** Donate WETH to the ERC4626 so each share is worth `bps` more WETH. */
@@ -421,6 +455,55 @@ describe('boosted add liquidity with WETH as ERC4626 underlying', () => {
             expect(wethDelta).toBe(0n);
             expect(bptReceived).toBeGreaterThanOrEqual(call.minBptOut.amount);
             expect(bptReceived).toBeLessThanOrEqual(queryOutput.bptOut.amount);
+        });
+    });
+
+    describe('plain WETH + ERC4626(WETH) pool', () => {
+        test('ETH proportional: funds both WETH legs and mints the quoted BPT', async () => {
+            const queryOutput = await addLiquidityBoosted.query(
+                {
+                    chainId,
+                    rpcUrl,
+                    kind: AddLiquidityKind.Proportional,
+                    referenceAmount: {
+                        address: mixedPoolState.address,
+                        rawAmount: parseEther('1'),
+                        decimals: 18,
+                    },
+                    tokensIn: [WETH.address],
+                },
+                mixedPoolState,
+            );
+
+            // WETH is paid twice: once as the plain pool token and once as
+            // the underlying wrapped into the ERC4626 share
+            const wethAmountsIn = queryOutput.amountsIn.filter((a) =>
+                a.token.isSameAddress(WETH.address),
+            );
+            expect(wethAmountsIn).toHaveLength(2);
+            for (const a of wethAmountsIn) expect(a.amount).toBeGreaterThan(0n);
+            expect(queryOutput.wrapUnderlying.filter(Boolean)).toHaveLength(1);
+
+            const call = addLiquidityBoosted.buildCall({
+                ...queryOutput,
+                slippage,
+                wethIsEth: true,
+            });
+            expect(call.value).toBe(
+                call.maxAmountsIn[0].amount + call.maxAmountsIn[1].amount,
+            );
+
+            const { transactionReceipt, balanceDeltas } =
+                await sendTransactionGetBalances(
+                    [mixedPoolState.address],
+                    client,
+                    testAddress,
+                    call.to,
+                    call.callData,
+                    call.value,
+                );
+            expect(transactionReceipt.status).toBe('success');
+            expect(balanceDeltas[0]).toBe(queryOutput.bptOut.amount);
         });
     });
 });
