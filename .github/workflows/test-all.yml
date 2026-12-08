@@ -1,33 +1,44 @@
 name: Test All
 
+# Runs the full suite (Anvil fork integration + live API contract tests) on every
+# merge to main, so failures surface before the version PR is merged and published.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: test-all-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   test:
     name: Test All
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       matrix:
         node-version: [22]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Setup
         uses: ./.github/actions/setup
-      - name: Cache Foundry
-        uses: actions/cache@v4
-        id: cache-foundry
-        with:
-          path: ~/.foundry
-          key: foundry-${{ runner.os }}
-          restore-keys: |
-            foundry-${{ runner.os }}-
+      # Caches Anvil's fork RPC storage (~/.foundry/cache/rpc) between runs. Keyed on the
+      # fork block config so a block bump starts from a related cache; a new key is saved
+      # per commit so state fetched by new tests is kept.
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
         with:
-          version: 1.7.1
+          version: v1.10.1
+          cache: true
+          cache-key: ${{ github.job }}-${{ hashFiles('test/anvil/anvil-global-setup.ts') }}-${{ github.sha }}
+          cache-restore-keys: |
+            ${{ github.job }}-${{ hashFiles('test/anvil/anvil-global-setup.ts') }}-
+            ${{ github.job }}-
       - name: Test
         run: pnpm test:all
         env:
           DRPC_API_KEY: ${{ secrets.DRPC_API_KEY }}
-
